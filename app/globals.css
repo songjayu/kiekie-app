@@ -1,26 +1,57 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+* { box-sizing: border-box; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #F5E6C8;
+  color: #3B2A1A;
+  font-family: 'Galmuri11', monospace;
+}
+
+@keyframes pixelFadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+.animate-fade-in {
+  animation: pixelFadeIn 0.18s steps(4) forwards;
+}
+
+.pixel-btn {
+  cursor: pointer;
+  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+}
+.pixel-btn:hover  { transform: translateY(1px); box-shadow: 2px 2px 0 rgba(59,42,26,0.4) !important; }
+.pixel-btn:active { transform: translateY(2px); box-shadow: 1px 1px 0 rgba(59,42,26,0.4) !important; }
+
+::-webkit-scrollbar       { width: 6px; }
+::-webkit-scrollbar-track { background: #F5E6C8; }
+::-webkit-scrollbar-thumb { background: #C8A87A; }
+::-webkit-scrollbar-thumb:hover { background: #8B7355; }
+
+/* ─── Character transition ─── */
+@keyframes charExit {
+  0%   { filter: brightness(100%); transform: translateY(0);     opacity: 1; }
+  35%  { filter: brightness(220%); transform: translateY(0);     opacity: 1; }
+  100% { filter: brightness(120%); transform: translateY(-14px); opacity: 0; }
+}
+.char-exit  { animation: charExit  0.25s ease-in forwards; }
+
+@keyframes charEnter {
+  0%   { transform: translateY(20px); opacity: 0; }
+  60%  { transform: translateY(-5px); opacity: 1; }
+  100% { transform: translateY(0);    opacity: 1; }
+}
+.char-enter { animation: charEnter 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+
+/* ─── Loading dots ─── */
+@keyframes pixelPulse {
+  0%, 100% { opacity: 0.2; }
+  50%       { opacity: 1;   }
+}
+
+/* ─── Sparkle particles (use CSS custom props --p-dx / --p-dy set inline) ─── */
+@keyframes particlePop {
+  0%   { transform: translate(0, 0)                           scale(0.3); opacity: 1; }
+  60%  {                                                                   opacity: 0.9; }
+  100% { transform: translate(var(--p-dx), var(--p-dy)) scale(1.2); opacity: 0; }
 }
