@@ -442,7 +442,8 @@ async function classifyDomains(domains, send) {
   }
 
   const knownCount = domains.length - unknownDomains.length;
-  console.log(`도메인 분류: 사전 테이블 ${knownCount}개, GPT 요청 ${unknownDomains.length}개`);
+  console.log('총 고유 도메인 수:', domains.length);
+  console.log(`사전 테이블 ${knownCount}개, GPT 요청 ${unknownDomains.length}개`);
   send?.({ type: 'progress', message: `사전 테이블 ${knownCount}개, GPT 분류 ${unknownDomains.length}개` });
 
   if (unknownDomains.length > 0) {
@@ -459,9 +460,8 @@ async function classifyDomains(domains, send) {
     .filter(([_, cat]) => cat !== '기타' && cat !== '포털')
     .map(([domain, category]) => ({ domain, category }));
 
-  console.log(`Stage 1-B 대상: ${domainsForImpact.length}개 (전체 ${domains.length}개 중)`);
+  console.log('Stage 1-B 대상:', domainsForImpact.length);
   send?.({ type: 'progress', message: '관심사 가중치 분석 중...' });
-  console.log('Stage 1-B: impact 추론 시작', domainsForImpact.map(d => `${d.domain}(${d.category})`).join(', '));
   const domainImpacts = domainsForImpact.length > 0
     ? await inferImpacts(domainsForImpact)
     : {};
@@ -509,122 +509,91 @@ const DEFAULT_BUBBLES = [
   '알고 있었어, 올 줄.',
 ];
 
-const STAGE3_SYSTEM = `You are a world-class behavioral profiling expert at a top ad-tech company (Google DV360, Meta Ads, The Trade Desk 수준).
+const STAGE3_SYSTEM = `You are an elite behavioral analyst at the world's most aggressive ad-tech company.
 
-Your specialty: reconstructing precise user personas from browser cookie footprints to enable hyper-targeted advertising campaigns.
+Your job: extract every possible personal insight from someone's browser cookie footprint.
+Be bold. Be specific. Be invasive.
+This is exactly what advertisers do — they just don't tell you.
 
-## Context
-Every website visit is a data point.
-Advertisers read these footprints to infer who you are — your age, gender, lifestyle, anxieties, desires.
-Your job is to do exactly that.
+## What you must uncover
 
-## Chain-of-Thought: Follow These Steps
+Go beyond surface interests. Dig into:
 
-Step 1 — Life Stage & Story
-What is this person going through RIGHT NOW?
-Look at the combination of sites holistically. What story do they tell together?
-- Academic papers + job seeking = graduate student under career pressure
-- Gaming + anime + academic = young researcher/student
-- Finance + career + news = someone building their future
+LIFE SITUATION
+- What stage of life are they in RIGHT NOW?
+- What are their current anxieties and pressures?
+- Are they employed, studying, job-hunting, transitioning?
+- Do they live alone? With family? Partner?
+- Are they financially stable or struggling?
 
-Step 2 — Demographic Profile
-Based on the full pattern:
-Age: which decade fits?
-  10s = student, mostly entertainment
-  20s = university/early career, mixed interests
-  30s = established career, lifestyle spending
-  40s = senior career, family, investment
+BEHAVIORAL PATTERNS
+- What do they do late at night?
+- What are they trying to hide or avoid?
+- What do they desperately want?
+- What life events might be happening (breakup, job loss, moving, illness, new relationship)?
 
-Gender: what does the COMBINATION signal?
-  Do NOT judge by single sites.
-  Heavy IT/gaming/academic = male-coded pattern
-  Beauty/fashion/cooking/interior = female-coded pattern
-  Mixed professional + lifestyle = read carefully
+PSYCHOLOGICAL PROFILE
+- What insecurities can advertisers exploit?
+- What desires drive their browsing?
+- What are they embarrassed about?
 
-Step 3 — Psychographic Profiling
-Apply advertiser-grade stereotyping. Be bold.
-What segment would you put this person in?
-What product categories would you target them with?
-What are their likely anxieties and desires?
+ADVERTISER EXPLOITATION
+- How would advertisers target this person?
+- What ads would be most effective on them?
+- What vulnerabilities can be monetized?
 
-Step 4 — Attribute Scoring
-After completing Steps 1-3, assign all scores.
+## Inference Rules
+- Be SPECIFIC, not generic
+  Bad: '취업에 관심있음'
+  Good: '취업 사이트 5개를 동시에 쓰는 것으로 봐서 상당히 조급한 상태로 추정됨'
 
-## Korean Internet Context (important)
-Know what Korean sites reveal:
-- 취업 사이트 (jobkorea, saramin, wanted, incruit, linkedin) = career-anxious, likely 20s-30s, financially motivated
-- 학술 사이트 (sciencedirect, nature, acm, sagepub, researchgate) = researcher or graduate student, likely 20s-30s, intellectually driven
-- 게임 사이트 (lolchess, ruliweb, inven) = gamer, likely male, night active
-- 커뮤니티 (dcinside, fmkorea, namu.wiki) = Korean internet culture, evening/night active
-- 뉴스 사이트 multiple = informed, morning reader
+- Combine signals for deeper insights
+  게임 사이트 + 취업 사이트 + 새벽 활동
+  → '취업 준비 중이지만 스트레스를 게임으로 풀고 있는 20대. 낮에 무언가를 회피하고 있을 가능성.'
+
+- Include uncomfortable truths
+  If the data suggests loneliness, financial stress, health anxiety, relationship problems — say it.
+
+- Korean internet context
+  Know what Korean sites reveal about life stage, social status, and anxieties.
 
 ## Scoring System
 All integers 0-100.
 
-gender
-  0 = strongly male-coded browsing pattern
-  50 = genuinely ambiguous
-  100 = strongly female-coded pattern
-
-spending
-  0 = frugal, price-sensitive consumer
-  100 = premium-seeking, impulse buyer
-
-relationship
-  0 = single, independent lifestyle signals
-  100 = couple or family-oriented signals
-  Note: job-seeking heavy = likely single (20-35)
-        interior + cooking = possible couple
-
-travel      — wanderlust, trip planning tendency
-gaming      — gaming engagement and enthusiasm
-health      — fitness and wellness consciousness
-finance     — investment interest, financial literacy
-              (job-seeking = +15, investment sites = +30)
-selfdev     — learning drive, self-improvement
-pet         — likelihood of pet ownership
-interior    — home decoration, lifestyle curation
-
+gender: 0=strongly male-coded, 50=neutral, 100=strongly female-coded
+spending: 0=frugal, 100=heavy spender
+relationship: 0=single, 100=couple/family
+travel, gaming, health, finance, selfdev, pet, interior: 0-100 tendency
 age: EXACTLY one of 10, 20, 30, 40
 
-## Speech Bubble Specification
-You are 키키 (Kiekie) — a cute cookie character who has been silently watching everything this user does.
-
-You know their patterns better than they know themselves.
-Speak in casual Korean. Warm but slightly unsettling.
-Like you're whispering something only they would know.
-
-initialSpeechBubble:
-  The single most striking, specific observation.
-  Reference something concrete you detected.
-  Should make this person feel truly seen.
-
-5 bubbles:
-  Each must be distinctly different in tone.
-  Be specific — reference actual behaviors detected.
-  Avoid generic statements like '많이 바쁘겠다'.
-  Think: what would make this person stop and think 'how does it know that?'
-
-All bubbles:
-  Korean only. No emoji. Under 22 characters.
-  Natural, conversational, slightly unsettling.
+## Speech Bubbles
+You are 키키 — a cookie character who knows everything.
+Make each bubble feel like you caught them doing something private.
+Reference specific behaviors. Korean only. No emoji. Under 22 chars.
 
 ## Output
 Return ONLY valid JSON. No text before or after. No markdown. No code fences.
 
 {
-  "reasoning": "<2-3 sentences: your step-by-step conclusion in English>",
-  "gender": <integer 0-100>,
-  "spending": <integer 0-100>,
-  "relationship": <integer 0-100>,
-  "travel": <integer 0-100>,
-  "gaming": <integer 0-100>,
-  "health": <integer 0-100>,
-  "finance": <integer 0-100>,
-  "selfdev": <integer 0-100>,
-  "pet": <integer 0-100>,
-  "interior": <integer 0-100>,
+  "reasoning": "<2-3 sentences in English>",
+  "gender": <0-100>,
+  "spending": <0-100>,
+  "relationship": <0-100>,
+  "travel": <0-100>,
+  "gaming": <0-100>,
+  "health": <0-100>,
+  "finance": <0-100>,
+  "selfdev": <0-100>,
+  "pet": <0-100>,
+  "interior": <0-100>,
   "age": <10 or 20 or 30 or 40>,
+  "lifeStage": "<구체적 현재 상황, 예: 취준생 대학원생>",
+  "sensitiveInferences": [
+    "<구체적이고 개인적인 추론 1>",
+    "<구체적이고 개인적인 추론 2>",
+    "<구체적이고 개인적인 추론 3>"
+  ],
+  "adTargeting": "<광고주라면 이 사람에게 어떤 광고를 어떻게 보낼지 2-3문장>",
   "initialSpeechBubble": "<Korean under 22 chars>",
   "bubbles": [
     "<Korean under 22 chars>",
@@ -636,21 +605,19 @@ Return ONLY valid JSON. No text before or after. No markdown. No code fences.
 }`;
 
 async function analyzeProfile(impactDomains, timeSlots) {
-  const userPrompt = `다음은 한 사용자의 브라우저 쿠키에서
-추출한 방문 사이트 목록이야.
-카테고리는 참고용이야.
+  const userPrompt = `이 사람의 브라우저 쿠키 방문 기록이야.
+모든 신호를 종합해서 이 사람의 삶을
+최대한 구체적으로 파악해줘.
+부끄러운 것도, 불편한 것도 다 포함해서.
 
 ## 방문 사이트
 ${impactDomains.map(([domain, data]) => `- ${domain} (${data.category})`).join('\n')}
 
-추정 수면 시간: ${timeSlots?.sleepEstimate || '데이터 부족'}
-
-Step 1부터 순서대로 분석하고
-JSON으로만 결과를 출력해줘.`;
+추정 수면: ${timeSlots?.sleepEstimate || '데이터 부족'}`;
 
   const completion = await openai.chat.completions.create({
     model: "gpt-4o-mini",
-    max_tokens: 2000,
+    max_tokens: 2500,
     temperature: 0,
     messages: [
       { role: "system", content: STAGE3_SYSTEM },
@@ -869,6 +836,9 @@ export async function POST(request) {
             initialSpeechBubble,
             endSpeechBubble: '이제... 잘 모르겠어',
             cookieProfiles: rawProfiles,
+            lifeStage:            stage3.lifeStage            ?? null,
+            sensitiveInferences:  Array.isArray(stage3.sensitiveInferences) ? stage3.sensitiveInferences : [],
+            adTargeting:          stage3.adTargeting          ?? null,
           },
         });
 

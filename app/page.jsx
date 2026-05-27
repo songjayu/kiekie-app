@@ -9,7 +9,6 @@ import {
   initialCookies,
   speechMessages,
 } from "@/data/dummy";
-import { EXTENSION_ID } from "@/lib/constants";
 
 /* ─── Pipeline statuses ────────────────────────────────────────────────────
    LOADING        : pipeline running, spinner shown in center column
@@ -108,6 +107,30 @@ function withTimeout(promise, ms) {
     id = setTimeout(() => reject(new Error("timeout")), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(id));
+}
+
+/* postMessage bridge — Extension ID 없이 content.js 경유 통신 */
+function sendToExtension(message) {
+  return new Promise((resolve, reject) => {
+    console.log('sendToExtension 시작:', message);
+
+    const timeout = setTimeout(() => {
+      console.log('타임아웃 발생!');
+      window.removeEventListener('message', handler);
+      reject(new Error('확장프로그램 연결 실패'));
+    }, 5000);
+
+    function handler(event) {
+      console.log('메시지 수신:', event.data);
+      if (event.data?.type !== 'KIEKIE_RESPONSE') return;
+      clearTimeout(timeout);
+      window.removeEventListener('message', handler);
+      resolve(event.data.payload);
+    }
+
+    window.addEventListener('message', handler);
+    window.postMessage({ type: 'KIEKIE_REQUEST', payload: message }, '*');
+  });
 }
 
 /* ── Palette ── */
@@ -297,7 +320,10 @@ export default function Home() {
   const [originalCookies, setOriginalCookies] = useState(initialCookies);
 
   /* ── GPT analysis data ── */
-  const [cookieProfiles, setCookieProfiles] = useState([]);
+  const [cookieProfiles,       setCookieProfiles      ] = useState([]);
+  const [lifeStage,            setLifeStage           ] = useState(null);
+  const [sensitiveInferences,  setSensitiveInferences ] = useState([]);
+  const [adTargeting,          setAdTargeting         ] = useState(null);
   const [bubbles,        setBubbles       ] = useState(DEFAULT_BUBBLES);
   const lastBubbleIdxRef = useRef(-1);
 
@@ -327,35 +353,10 @@ export default function Home() {
   const runPipeline = useCallback(async () => {
     setPipelineStatus("LOADING");
 
-    /* 1. Environment check */
-    if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
-      setPipelineStatus("NO_EXTENSION");
-      return;
-    }
-
-    /* 2. Request cookies with 5-second timeout */
+    /* 1. Request cookies via postMessage bridge (content.js 경유) */
     let extResponse;
     try {
-      extResponse = await withTimeout(
-        new Promise((resolve, reject) => {
-          try {
-            chrome.runtime.sendMessage(
-              EXTENSION_ID,
-              { type: "GET_COOKIES" },
-              (res) => {
-                if (chrome.runtime.lastError) {
-                  reject(new Error(chrome.runtime.lastError.message));
-                } else {
-                  resolve(res);
-                }
-              }
-            );
-          } catch (e) {
-            reject(e);
-          }
-        }),
-        5000
-      );
+      extResponse = await sendToExtension({ type: "GET_COOKIES" });
     } catch {
       setPipelineStatus("EXTENSION_ERROR");
       return;
@@ -396,6 +397,9 @@ export default function Home() {
       setOriginalCookies(mappedCookies);
       setSleepEstimate(gptScores.sleepEstimate ?? null);
       setCookieProfiles(result.cookieProfiles ?? []);
+      setLifeStage(result.lifeStage ?? null);
+      setSensitiveInferences(result.sensitiveInferences ?? []);
+      setAdTargeting(result.adTargeting ?? null);
       const receivedBubbles = Array.isArray(result.bubbles) && result.bubbles.length
         ? result.bubbles : DEFAULT_BUBBLES;
       setBubbles(receivedBubbles);
@@ -597,15 +601,6 @@ export default function Home() {
   }
 
   /* ── Full-screen states ── */
-  if (pipelineStatus === "NO_EXTENSION") {
-    return (
-      <StatusScreen
-        icon="🔌"
-        title={"확장프로그램이 설치되어 있지 않습니다."}
-        subtitle={"Cookie Analyzer를 설치하고 다시 시도해주세요."}
-      />
-    );
-  }
   if (pipelineStatus === "ANALYZE_ERROR") {
     return (
       <StatusScreen
@@ -734,6 +729,50 @@ export default function Home() {
               return <SpectrumBar key={a.id} {...a} baseValue={base?.value} />;
             })}
           </div>
+
+          {(lifeStage || sensitiveInferences.length > 0 || adTargeting) && (
+            <>
+              <div style={{ height: 24 }} />
+              <SectionTitle>광고주의 눈에 비친 나</SectionTitle>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {lifeStage && (
+                  <div style={{
+                    ...FONT, fontSize: 10, color: C.text,
+                    background: "rgba(13,148,136,0.08)",
+                    border: "1px solid rgba(13,148,136,0.25)",
+                    padding: "5px 8px",
+                  }}>
+                    {lifeStage}
+                  </div>
+                )}
+                {sensitiveInferences.length > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    {sensitiveInferences.map((inf, i) => (
+                      <div key={i} style={{
+                        ...FONT, fontSize: 9, color: C.dim,
+                        paddingLeft: 8,
+                        borderLeft: `2px solid ${C.accent}`,
+                        lineHeight: 1.5,
+                      }}>
+                        {inf}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {adTargeting && (
+                  <div style={{
+                    ...FONT, fontSize: 9, color: "#8B0000",
+                    background: "rgba(139,0,0,0.05)",
+                    border: "1px solid rgba(139,0,0,0.2)",
+                    padding: "5px 8px",
+                    lineHeight: 1.6,
+                  }}>
+                    {adTargeting}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
